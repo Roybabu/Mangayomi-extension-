@@ -7,7 +7,7 @@ const mangayomiSources = [{
   "iconUrl": "https://rizzfables.com/favicon.ico",
   "typeSource": "single",
   "itemType": 0,
-  "version": "0.1.0",
+  "version": "0.1.2",
   "pkgPath": "manga/src/en/rizzfables.js"
 }];
 
@@ -23,6 +23,8 @@ class DefaultExtension extends MProvider {
   }
   async document(url) {
     const response = await this.client.get(this.absolute(url), this.getHeaders());
+    if (response.statusCode === 403) throw new Error('Rizz Fables denied access. Open it in WebView and retry.');
+    if (response.statusCode !== 200) throw new Error('Rizz Fables returned HTTP ' + response.statusCode);
     const body = response.body || '';
     if (/performing security verification|just a moment\.\.\.|cf-challenge/i.test(body)) {
       throw new Error('Rizz Fables requires verification. Open the source WebView and retry.');
@@ -41,7 +43,7 @@ class DefaultExtension extends MProvider {
       const title = card.attr('title') || (image ? image.attr('alt') : '');
       const link = this.absolute(card.attr('href'));
       if (!title || !link || (term && !title.toLowerCase().includes(term))) continue;
-      list.push({ name: title.trim(), link, imageUrl: image ? this.absolute(image.attr('src')) : '' });
+      list.push({ name: title.trim(), link, imageUrl: image ? this.absolute(image.attr('data-src') || image.attr('data-lazy-src') || image.attr('src')) : '' });
     }
     return { list, hasNextPage: false };
   }
@@ -64,7 +66,7 @@ class DefaultExtension extends MProvider {
       if (name && chapterUrl) chapters.push({ name: name.text.trim().replace(/\s+/g, ' '), url: chapterUrl, dateUpload: isNaN(timestamp) ? null : String(timestamp) });
     }
     if (!chapters.length) throw new Error('No chapters found. The site may have changed or require verification.');
-    return { name: text('h1.entry-title'), imageUrl: img ? this.absolute(img.attr('src')) : '', description: text('#description-container'), genre, status: 5, chapters };
+    return { name: text('h1.entry-title'), imageUrl: img ? this.absolute(img.attr('data-src') || img.attr('data-lazy-src') || img.attr('src')) : '', description: text('#description-container'), genre, status: 5, chapters };
   }
   async getPageList(url) {
     const doc = await this.document(url);
