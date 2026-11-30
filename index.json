@@ -144,7 +144,7 @@
     "hasCloudflare": false,
     "sourceCodeUrl": "https://raw.githubusercontent.com/Roybabu/Mangayomi-extension-/main/javascript/manga/src/en/manhuatop.js",
     "apiUrl": "",
-    "version": "0.1.2",
+    "version": "0.1.3",
     "isManga": true,
     "itemType": 0,
     "isFullData": false,
