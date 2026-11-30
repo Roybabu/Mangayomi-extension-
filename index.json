@@ -100,7 +100,7 @@
     "hasCloudflare": false,
     "sourceCodeUrl": "https://raw.githubusercontent.com/Roybabu/Mangayomi-extension-/main/javascript/manga/src/all/mangafire.js",
     "apiUrl": "https://mangafire.to/api",
-    "version": "2.1.4",
+    "version": "2.1.5",
     "isManga": true,
     "itemType": 0,
     "isFullData": false,
