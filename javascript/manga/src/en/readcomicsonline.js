@@ -7,7 +7,7 @@ const mangayomiSources = [{
   iconUrl: 'https://readcomicsonline.ru/favicon.ico',
   typeSource: 'single',
   itemType: 0,
-  version: '0.1.2',
+  version: '0.1.3',
   pkgPath: 'manga/src/en/readcomicsonline.js'
 }];
 
@@ -37,16 +37,16 @@ class DefaultExtension extends MProvider {
     // Catalog uses cards; search uses linked cards.
     for (const card of doc.select('main div.group, main a.group')) {
       let linkElement = card.selectFirst('a[href*="/comic/"]');
-      let link = linkElement ? linkElement.attr('href') : card.attr('href');
+      let link = linkElement.attr('href') || card.attr('href');
       link = this.absolute(link);
       if (!/\/comic\/[^/]+\/?(?:\?.*)?$/.test(link) || seen[link]) continue;
       const img = card.selectFirst('img');
-      const name = linkElement ? linkElement.text.trim() : (img ? img.attr('alt') : card.text.trim());
+      const name = (linkElement.text || '').trim() || (img.attr('alt') || '').trim() || (card.text || '').trim();
       if (!name) continue;
       seen[link] = true;
       list.push({ name, link, imageUrl: img ? this.absolute(img.attr('src')) : '' });
     }
-    return { list, hasNextPage: !!doc.selectFirst('a[rel=next]') };
+    return { list, hasNextPage: !!doc.selectFirst('a[rel=next]').attr('href') };
   }
   async getPopular(page) { return this.catalog('/comic-list?sort=views&page=' + page); }
   async getLatestUpdates(page) { return this.catalog('/comic-list?sort=latest&page=' + page); }
