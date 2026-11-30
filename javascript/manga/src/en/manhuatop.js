@@ -1,0 +1,38 @@
+const mangayomiSources = [{id: 817629307, name: 'ManhuaTop (Roybabu)', lang: 'en', baseUrl: 'https://manhuatop.org', typeSource: 'single', itemType: 0, version: '0.1.0', pkgPath: 'manga/src/en/manhuatop.js'}];
+class DefaultExtension extends MProvider {
+  constructor() { super(); this.client = new Client(); }
+  getHeaders() { return { Referer: 'https://manhuatop.org/' }; }
+  absolute(url) { if (!url) return ''; return url.startsWith('http') ? url : this.source.baseUrl + (url.startsWith('/') ? '' : '/') + url; }
+  async page(url) { const r = await this.client.get(this.absolute(url), this.getHeaders()); if (r.statusCode !== 200) throw new Error('ManhuaTop returned HTTP ' + r.statusCode); return new Document(r.body); }
+  parseList(doc) {
+    const list = [], seen = new Set();
+    for (const card of doc.select('li.manga-card')) {
+      const a = card.selectFirst('h3 a'), img = card.selectFirst('img');
+      if (!a || !img) continue;
+      const link = this.absolute(a.getHref), name = a.text.trim(), imageUrl = this.absolute(img.getSrc);
+      if (link && name && !seen.has(link)) { seen.add(link); list.push({name, link, imageUrl}); }
+    }
+    return list;
+  }
+  async getPopular(page) { const doc = await this.page('/series/' + (Number(page) > 1 ? 'page/' + page + '/' : '') + '?sort=views'); const list = this.parseList(doc); return {list, hasNextPage: list.length > 0 && !!doc.selectFirst('a[href*="/page/' + (Number(page) + 1) + '/"], a[href*="page=' + (Number(page) + 1) + '"]')}; }
+  async getLatestUpdates(page) { const doc = await this.page('/series/' + (Number(page) > 1 ? 'page/' + page + '/' : '') + '?sort=latest_update'); const list = this.parseList(doc); return {list, hasNextPage: list.length > 0 && !!doc.selectFirst('a[href*="/page/' + (Number(page) + 1) + '/"], a[href*="page=' + (Number(page) + 1) + '"]')}; }
+  async search(query, page) { const doc = await this.page('/search/?q=' + encodeURIComponent(query) + '&page=' + page); const list = this.parseList(doc); return {list, hasNextPage: list.length > 0 && !!doc.selectFirst('a[href*="/page/' + (Number(page) + 1) + '/"], a[href*="page=' + (Number(page) + 1) + '"]')}; }
+  async getDetail(url) {
+    const base = this.absolute(url).split('?')[0]; let next = base + '?tab=chapters'; let doc = await this.page(next); const original = doc;
+    const chapters = [], seen = new Set();
+    for (let page = 1; page <= 100; page++) {
+      if (page > 1) doc = await this.page(next);
+      for (const item of doc.select('article.chapter-item a')) {
+        const url = this.absolute(item.getHref), name = item.selectFirst('strong')?.text?.trim() || item.text.trim();
+        if (url && !seen.has(url)) { seen.add(url); chapters.push({name, url}); }
+      }
+      const link = doc.selectFirst('a[href*="chapter_page=' + (page + 1) + '"]');
+      if (!link) break;
+      next = this.absolute(link.getHref);
+    }
+    const image = original.selectFirst('img');
+    return {name: original.selectFirst('h1')?.text?.trim() || '', imageUrl: image ? this.absolute(image.getSrc) : '', description: original.selectFirst('.synopsis')?.text?.trim() || '', chapters};
+  }
+  async getPageList(url) { const doc = await this.page(url); return doc.select('figure.reader-image img').map(img => ({url: this.absolute(img.getSrc)})); }
+  getFilterList() { return []; }
+}
