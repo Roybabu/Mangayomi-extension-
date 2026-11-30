@@ -12,7 +12,7 @@ const mangayomiSources = [
         "hasCloudflare": false,
         "sourceCodeUrl": "",
         "apiUrl": "https://mangafire.to/api",
-        "version": "2.1.4",
+        "version": "2.1.5",
         "isManga": true,
         "itemType": 0,
         "isFullData": false,
@@ -48,7 +48,7 @@ class DefaultExtension extends MProvider {
 
     async requestAPI(slug) {
         var api = `${this.getBaseUrl()}/api/${slug}`
-        var vrf = this.generateVRF(slug);
+        var vrf = this.generateVRF(decodeURIComponent(slug));
         var appendChar = slug.includes("=") ? "&" : "?";
         api += `${appendChar}vrf=${vrf}`
         var res = await this.client.get(api, this.getHeaders());
@@ -56,44 +56,57 @@ class DefaultExtension extends MProvider {
         return JSON.parse(res.body);
     }
 
-    async searchManga({ keyword = "", order = "relevance", direction = "desc", page = "1" }) {
-        var slug = "/titles?"
-        if (keyword.length > 0) slug += `keyword=${keyword}&`
-        slug += `limit=30&order[${order}]=${direction}&page=${page}`
+    makeFilterSlug(path, pairs) {
+        pairs.sort((a, b) => a[0].localeCompare(b[0]));
+        return path + "?" + pairs.map(([k, v]) => k + "=" + encodeURIComponent(String(v))).join("&");
+    }
 
-        var list = [];
-        var hasNextPage = false;
-
-        var res = await this.requestAPI(slug);
-        if (res != null) {
-            if (res.hasOwnProperty("errors")) throw new Error(res.message);
-            hasNextPage = res.meta.hasNext
-
-            res['items'].forEach(item => {
-                var name = item.title
-                var link = item.hid
-                var imageUrl = item.poster.small
-
-                list.push({ name, imageUrl, link });
-            });
+    async searchManga({ keyword = "", order = "relevance", direction = "desc", page = "1", filters = [] }) {
+        const pairs = [["limit", "30"], ["order[" + order + "]", direction], ["page", String(page)]];
+        if (keyword) pairs.push(["keyword", keyword]);
+        const group = type => (filters || []).find(f => f.type === type);
+        const addSelected = (filter, key) => {
+            const g = group(filter);
+            if (g && Array.isArray(g.state)) {
+                let n = 0;
+                for (const entry of g.state) if (entry.state === true || entry.state === 1) pairs.push([key + "[" + (n++) + "]", entry.value]);
+            }
+        };
+        addSelected("genre", "genres_in");
+        addSelected("type", "types");
+        addSelected("status", "statuses");
+        addSelected("rating", "content_ratings");
+        addSelected("language", "languages");
+        const authorFilter = group("author");
+        const author = String(authorFilter && authorFilter.state || "").trim();
+        if (author) {
+            const tags = await this.requestAPI(this.makeFilterSlug("/tags", [["keyword", author]]));
+            const names = tags && (tags.data || tags.items) || [];
+            const match = names.find(t => t.type === "author" && t.name.toLowerCase() === author.toLowerCase());
+            if (!match) throw new Error("Author not found. Enter the author's full name as shown on MangaFire.");
+            pairs.push(["authors[0]", match.id]);
         }
-
-        return { list, hasNextPage };
+        const slug = this.makeFilterSlug("/titles", pairs);
+        const res = await this.requestAPI(slug);
+        if (res === null) throw new Error("MangaFire could not load the filtered results.");
+        if (res.errors || res.message) throw new Error(res.message || "MangaFire rejected the filters.");
+        const list = (res.items || []).map(item => ({name:item.title, link:item.hid, imageUrl:item.poster && item.poster.small || ""}));
+        return {list, hasNextPage: !!(res.meta && res.meta.hasNext)};
     }
 
     async getPopular(page) {
-        return await this.searchManga({ order: "score", page: page });
+        return await this.searchManga({ order: "score", page });
     }
 
     async getLatestUpdates(page) {
-        return await this.searchManga({ order: "chapter_updated_at", page: page });
+        return await this.searchManga({ order: "chapter_updated_at", page });
     }
 
     async search(query, page, filters) {
         const sort = (filters || []).find(f => f.type === "sort");
         const selected = sort && sort.values && sort.values[sort.state];
         const order = selected ? selected.value : "relevance";
-        return await this.searchManga({ keyword: query || "", page: page, order, direction: order === "title" ? "asc" : "desc" });
+        return await this.searchManga({ keyword: query || "", page, filters, order, direction: order === "title" ? "asc" : "desc" });
     }
 
     async getDetail(url) {
@@ -226,21 +239,27 @@ class DefaultExtension extends MProvider {
     }
 
     getFilterList() {
+        const group = (type, name, entries) => ({type, type_name: "GroupFilter", name,
+            state: entries.map(([name, value]) => ({type_name:"CheckBox", name, value, state:false}))});
         const options = [
-            ["Best match", "relevance"],
-            ["Recently updated", "chapter_updated_at"],
-            ["Recently added", "created_at"],
-            ["Title A–Z", "title"],
-            ["Year (newest)", "year"],
-            ["Highest rated", "score"],
-            ["Trending", "trending"],
-            ["Most viewed · 7 days", "views_7d"],
-            ["Most viewed · 30 days", "views_30d"],
-            ["Most viewed · all time", "views_total"],
-            ["Most followed", "follows_total"]
+            ["Best match", "relevance"], ["Recently updated", "chapter_updated_at"],
+            ["Recently added", "created_at"], ["Title A–Z", "title"], ["Year (newest)", "year"],
+            ["Highest rated", "score"], ["Trending", "trending"], ["Most viewed · 7 days", "views_7d"],
+            ["Most viewed · 30 days", "views_30d"], ["Most viewed · all time", "views_total"], ["Most followed", "follows_total"],
+            ["Most viewed · today", "views_1d"], ["Most viewed · 3 months", "views_90d"], ["Most viewed · 6 months", "views_180d"], ["Most viewed · 1 year", "views_365d"],
+            ["Most followed · today", "follows_1d"], ["Most followed · 7 days", "follows_7d"], ["Most followed · 30 days", "follows_30d"],
+            ["Most followed · 3 months", "follows_90d"], ["Most followed · 6 months", "follows_180d"], ["Most followed · 1 year", "follows_365d"]
         ];
-        return [{ type_name: "SelectFilter", type: "sort", name: "Sort by", state: 0,
-            values: options.map(([name, value]) => ({ type_name: "SelectOption", name, value })) }];
+        return [
+            group("genre", "Genre", [["Action","1"],["Adult","268929"],["Adventure","78"],["Boys Love","4"],["Comedy","5"],["Crime","268921"],["Drama","6"],["Ecchi","7"],["Fantasy","79"],["Girls Love","9"],["Hentai","268930"],["Historical","268922"],["Horror","530"],["Isekai","13"],["Magical Girls","268923"],["Mature","268931"],["Mecha","19"],["Medical","268924"],["Mystery","22"],["Philosophical","268925"],["Psychological","536"],["Romance","26"],["Sci-Fi","28"],["Slice of Life","538"],["Smut","268932"],["Sports","34"],["Superhero","268926"],["Thriller","38"],["Tragedy","268927"],["Wuxia","268928"]]),
+            group("type", "Type", [["Manga","manga"],["Manhwa","manhwa"],["Manhua","manhua"],["Other","other"]]),
+            group("status", "Status", [["Releasing","releasing"],["Finished","finished"],["On hiatus","on_hiatus"],["Discontinued","discontinued"],["Not yet released","not_yet_released"]]),
+            group("rating", "Content rating", [["Safe","safe"],["Suggestive","suggestive"],["Erotica","erotica"],["Pornographic","pornographic"]]),
+            group("language", "Language", [["English","en"],["Japanese","ja"],["French","fr"],["Spanish","es"],["Spanish (Latin America)","es-la"],["Portuguese","pt"],["Portuguese (Brazil)","pt-br"]]),
+            {type_name:"TextFilter", type:"author", name:"Author (full name)", state:""},
+            {type_name:"SelectFilter", type:"sort", name:"Sort by", state:0,
+             values:options.map(([name,value]) => ({type_name:"SelectOption",name,value}))}
+        ];
     }
 
     getSourcePreferences() {
