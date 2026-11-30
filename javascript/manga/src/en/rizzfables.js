@@ -7,7 +7,7 @@ const mangayomiSources = [{
   "iconUrl": "https://rizzfables.com/favicon.ico",
   "typeSource": "single",
   "itemType": 0,
-  "version": "0.1.2",
+  "version": "0.1.4",
   "pkgPath": "manga/src/en/rizzfables.js"
 }];
 
@@ -31,7 +31,7 @@ class DefaultExtension extends MProvider {
     }
     return new Document(body);
   }
-  async catalog(query, page) {
+  async catalog(query, page, sort) {
     if (Number(page) > 1) return { list: [], hasNextPage: false };
     const doc = await this.document('/series');
     const cards = doc.select('#set_bs .bsx a');
@@ -45,12 +45,13 @@ class DefaultExtension extends MProvider {
       if (!title || !link || (term && !title.toLowerCase().includes(term))) continue;
       list.push({ name: title.trim(), link, imageUrl: image ? this.absolute(image.attr('data-src') || image.attr('data-lazy-src') || image.attr('src')) : '' });
     }
+    if (sort === 'title') list.sort((a, b) => a.name.localeCompare(b.name));
     return { list, hasNextPage: false };
   }
   async getPopular(page) { return this.catalog('', page); }
   async getLatestUpdates(page) { return this.catalog('', page); }
-  async search(query, page) { return this.catalog(query, page); }
-  getFilterList() { return []; }
+  async search(query, page, filters) { const f=(filters||[]).find(x=>x.type==='sort'); const sort=f&&f.values&&f.values[f.state]?f.values[f.state].value:''; return this.catalog(query, page, sort); }
+  getFilterList() { return [{type:'sort', type_name:'SelectFilter', name:'Sort', state:0, values:[{type_name:'SelectOption',name:'Site order / relevance',value:''},{type_name:'SelectOption',name:'A–Z',value:'title'}]}]; }
   async getDetail(url) {
     const doc = await this.document(url);
     const first = selector => doc.selectFirst(selector);
