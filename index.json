@@ -12,7 +12,7 @@
     "hasCloudflare": true,
     "sourceCodeUrl": "https://raw.githubusercontent.com/Roybabu/Mangayomi-extension-/main/javascript/manga/src/en/readcomicsonline.js",
     "apiUrl": "",
-    "version": "0.1.4",
+    "version": "0.1.5",
     "isManga": true,
     "itemType": 0,
     "isFullData": false,
