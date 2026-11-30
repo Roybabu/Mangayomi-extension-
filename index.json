@@ -166,7 +166,7 @@
     "hasCloudflare": false,
     "sourceCodeUrl": "https://raw.githubusercontent.com/Roybabu/Mangayomi-extension-/main/javascript/manga/src/en/mangadass.js",
     "apiUrl": "",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "isManga": true,
     "itemType": 0,
     "isFullData": false,
