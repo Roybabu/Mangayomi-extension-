@@ -1,4 +1,4 @@
-const mangayomiSources = [{id: 817629307, name: 'ManhuaTop (Roybabu)', lang: 'en', baseUrl: 'https://manhuatop.org', typeSource: 'single', itemType: 0, version: '0.1.3', pkgPath: 'manga/src/en/manhuatop.js'}];
+const mangayomiSources = [{id: 817629307, name: 'ManhuaTop (Roybabu)', lang: 'en', baseUrl: 'https://manhuatop.org', typeSource: 'single', itemType: 0, version: '0.1.4', pkgPath: 'manga/src/en/manhuatop.js'}];
 class DefaultExtension extends MProvider {
   constructor() { super(); this.client = new Client(); }
   getHeaders() { return { Referer: 'https://manhuatop.org/' }; }
@@ -16,7 +16,16 @@ class DefaultExtension extends MProvider {
   }
   async getPopular(page) { const doc = await this.page('/series/' + (Number(page) > 1 ? 'page/' + page + '/' : '') + '?sort=views'); const list = this.parseList(doc); return {list, hasNextPage: list.length > 0 && !!doc.selectFirst('a[href*="/page/' + (Number(page) + 1) + '/"], a[href*="page=' + (Number(page) + 1) + '"]').attr('href')}; }
   async getLatestUpdates(page) { const doc = await this.page('/series/' + (Number(page) > 1 ? 'page/' + page + '/' : '') + '?sort=latest_update'); const list = this.parseList(doc); return {list, hasNextPage: list.length > 0 && !!doc.selectFirst('a[href*="/page/' + (Number(page) + 1) + '/"], a[href*="page=' + (Number(page) + 1) + '"]').attr('href')}; }
-  async search(query, page) { const doc = await this.page('/search/?q=' + encodeURIComponent(query) + '&page=' + page); const list = this.parseList(doc); return {list, hasNextPage: list.length > 0 && !!doc.selectFirst('a[href*="/page/' + (Number(page) + 1) + '/"], a[href*="page=' + (Number(page) + 1) + '"]').attr('href')}; }
+  async search(query, page, filters) {
+    query = (query || '').trim();
+    if (query) { const doc = await this.page('/search/?q=' + encodeURIComponent(query) + '&page=' + page); const list = this.parseList(doc); return {list, hasNextPage: !!doc.selectFirst('a[href*="page=' + (Number(page) + 1) + '"]').attr('href')}; }
+    const selected = type => { const f = (filters || []).find(x => x.type === type); return f && f.values && f.values[f.state] ? f.values[f.state].value : ''; };
+    const sort = selected('sort') || 'latest_update', genre = selected('genre');
+    let url = '/series/' + (Number(page) > 1 ? 'page/' + page + '/' : '') + '?sort=' + encodeURIComponent(sort);
+    if (genre) url += '&genre=' + encodeURIComponent(genre);
+    const doc = await this.page(url), list = this.parseList(doc);
+    return {list, hasNextPage: !!doc.selectFirst('a[href*="/page/' + (Number(page) + 1) + '/"]').attr('href')};
+  }
   async getDetail(url) {
     const base = this.absolute(url).split('?')[0]; if (!base) throw new Error('Missing ManhuaTop title URL; reopen it from the source list'); let next = base + '?tab=chapters'; let doc = await this.page(next); const original = doc;
     const chapters = [], seen = new Set();
@@ -35,5 +44,15 @@ class DefaultExtension extends MProvider {
     return {link: base, name: original.selectFirst('h1')?.text?.trim() || '', imageUrl: image ? this.absolute(image.attr('src')) : '', description: original.selectFirst('.synopsis')?.text?.trim() || '', chapters};
   }
   async getPageList(url) { const doc = await this.page(url); return doc.select('figure.reader-image img').map(img => ({url: this.absolute(img.attr('src'))})); }
-  getFilterList() { return []; }
+  getFilterList() {
+    const option = (name, value) => ({type_name:'SelectOption', name, value});
+    return [
+      {type:'sort', type_name:'SelectFilter', name:'Sort (browse)', state:0, values:[
+        option('Latest','latest_update'), option('A–Z','title'), option('Most viewed','views'), option('Newest','newest'), option('Highest rated','rating'), option('Trending','trending-week')
+      ]},
+      {type:'genre', type_name:'SelectFilter', name:'Genre (browse)', state:0, values:[
+        option('All genres',''), option('Action','1857'), option('Adventure','1858'), option('Comedy','1863'), option('Drama','10'), option('Fantasy','12'), option('Historical','1867'), option('Horror','1268'), option('Isekai','1868'), option('Magic','1278'), option('Martial Arts','22'), option('Mystery','25'), option('Reincarnation','1852'), option('Romance','28'), option('School Life','29'), option('Sci-fi','30'), option('Slice of Life','36'), option('Sports','40'), option('Supernatural','41'), option('Tragedy','42')
+      ]}
+    ];
+  }
 }
