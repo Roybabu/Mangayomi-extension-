@@ -9,7 +9,7 @@ const mangayomiSources = [{
     "typeSource": "single",
     "isManga": true,
     "isNsfw": false,
-    "version": "0.0.49",
+    "version": "0.0.50",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "manga/src/all/webtoons.js"
@@ -121,6 +121,7 @@ class DefaultExtension extends MProvider {
   }
 
   getHeaders() { return { Referer: "https://www.webtoons.com/", "User-Agent": this.headers["User-Agent"] }; }
+  getDesktopHeaders() { return { Referer: "https://www.webtoons.com/", "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" }; }
   async getDetail(url) {
     const chapters = [], seen = {};
     const firstPage = url.replace(/([?&])page=\d+(&|$)/, "$1").replace(/[?&]$/, "");
@@ -128,7 +129,7 @@ class DefaultExtension extends MProvider {
     let firstDoc;
     for (let page = 1; page <= 100; page++) {
       const pageUrl = firstPage + (firstPage.includes("?") ? "&" : "?") + "page=" + page;
-      const response = await new Client().get(pageUrl, this.headers);
+      const response = await new Client().get(pageUrl, this.getDesktopHeaders());
       if (response.statusCode !== 200) throw new Error("Webtoons returned HTTP " + response.statusCode);
       doc = new Document(response.body);
       if (!firstDoc) firstDoc = doc;
@@ -291,7 +292,7 @@ class DefaultExtension extends MProvider {
   }
 
   async getPageList(url) {
-    const response = await new Client().get(url, this.headers);
+    const response = await new Client().get(url, this.getDesktopHeaders());
     if (response.statusCode !== 200) throw new Error("Webtoons returned HTTP " + response.statusCode);
     const doc = new Document(response.body);
     return doc.select("div#_imageList img").map(img => img.attr("data-url"))
