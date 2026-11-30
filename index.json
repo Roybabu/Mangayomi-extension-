@@ -84,7 +84,7 @@
     "typeSource": "single",
     "iconUrl": "https://upload.wikimedia.org/wikipedia/commons/0/09/Naver_Line_Webtoon_logo.png",
     "sourceCodeUrl": "https://raw.githubusercontent.com/Roybabu/Mangayomi-extension-/main/javascript/manga/src/all/webtoons.js",
-    "version": "0.0.48",
+    "version": "0.0.49",
     "sourceCodeLanguage": 1
   },
   {
