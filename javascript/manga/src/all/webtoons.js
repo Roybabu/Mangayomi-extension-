@@ -9,7 +9,7 @@ const mangayomiSources = [{
     "typeSource": "single",
     "isManga": true,
     "isNsfw": false,
-    "version": "0.0.45",
+    "version": "0.0.48",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "manga/src/all/webtoons.js"
@@ -117,83 +117,39 @@ class DefaultExtension extends MProvider {
     };
   }
 
+  getHeaders() { return { Referer: "https://www.webtoons.com/" }; }
   async getDetail(url) {
-    let res = await new Client().get(url);
-    let doc = new Document(res.body);
-
-    const info = doc.selectFirst("div.cont_box");
-    const name = info.selectFirst("h1.subj, h3.subj").text;
-    const genre =
-      Array.from(info.select("p.genre")).map((el) => el.text) != ""
-        ? Array.from(info.select("p.genre")).map((el) => el.text)
-        : [info.selectFirst("div.info h2").text];
-    const author =
-      info
-        .selectFirst("div.author_area")
-        .text.replace(/\s+/g, " ")
-        .replace(/author info/g, "")
-        .trim() ?? info.selectFirst("a.author").text;
-
-    const dayInfoText = info?.selectFirst("p.day_info")?.text || "";
-    const status =
-      dayInfoText.includes("UP") ||
-      dayInfoText.includes("EVERY") ||
-      dayInfoText.includes("NOUVEAU")
-        ? 0
-        : dayInfoText.includes("END") ||
-            dayInfoText.includes("TERMINÉ") ||
-            dayInfoText.includes("COMPLETED")
-          ? 1
-          : -1; // UNKNOWN
-
-    const description = info
-      .selectFirst("p.summary")
-      .text.replace(/\s+/g, " ")
-      .trim();
-
-    // chapters
-    const chapters = [];
-    res = await new Client().get(
-      url.replace(this.getBaseUrl(), this.getMobileUrl()),
-      this.headers,
-    );
-    doc = new Document(res.body);
-    for (const el of doc.select("ul#_episodeList li[id*=episode] a")) {
-      const url = el.getHref.replace(this.getMobileUrl(), this.getBaseUrl());
-      let name = el.selectFirst(".sub_title > span.ellipsis")?.text;
-      const chapterElement = el.selectFirst("div.row > div.num");
-      if (chapterElement) {
-        const chapterText = chapterElement.text;
-        const hashIndex = chapterText.indexOf("#");
-        if (hashIndex > -1) {
-          name += " Ch. " + chapterText.substring(hashIndex + 1);
-        }
+    const chapters = [], seen = {};
+    const firstPage = url.replace(/([?&])page=\d+(&|$)/, "$1").replace(/[?&]$/, "");
+    let doc;
+    let firstDoc;
+    for (let page = 1; page <= 100; page++) {
+      const pageUrl = firstPage + (firstPage.includes("?") ? "&" : "?") + "page=" + page;
+      const response = await new Client().get(pageUrl, this.headers);
+      if (response.statusCode !== 200) throw new Error("Webtoons returned HTTP " + response.statusCode);
+      doc = new Document(response.body);
+      if (!firstDoc) firstDoc = doc;
+      const entries = doc.select("ul#_listUl li._episodeItem a.detail_list_link");
+      if (!entries.length) break;
+      let added = 0;
+      for (const entry of entries) {
+        let chapterUrl = entry.attr("href");
+        if (!chapterUrl) continue;
+        if (chapterUrl.startsWith("/")) chapterUrl = "https://www.webtoons.com" + chapterUrl;
+        if (seen[chapterUrl]) continue;
+        seen[chapterUrl] = true;
+        const label = entry.selectFirst(".subj span").text || "";
+        const number = entry.selectFirst("span.tx").text || "";
+        const name = (label.trim() + (number.trim() ? " " + number.trim() : "")).trim();
+        chapters.push({name, url: chapterUrl});
+        added++;
       }
-      const dateUpload = new Date(
-        this.formatDateString(
-          el.selectFirst(".sub_info .date")?.text,
-          this.source.lang,
-        ),
-      )
-        .getTime()
-        .toString();
-
-      chapters.push({
-        name,
-        url,
-        dateUpload,
-      });
+      if (!added || !doc.selectFirst('a[href*="page=' + (page + 1) + '"]').attr("href")) break;
     }
-
-    return {
-      name,
-      link: url,
-      genre,
-      description,
-      author,
-      status,
-      chapters,
-    };
+    const getText = selector => (firstDoc.selectFirst(selector).text || "").replace(/\\s+/g, " ").trim();
+    return {name: getText("h1.subj, h3.subj, h1"), link: url,
+      description: getText("p.summary"), author: getText("div.author_area"),
+      genre: firstDoc.select("p.genre").map(el => el.text.trim()), status: 5, chapters};
   }
 
   langCode() {
@@ -332,15 +288,11 @@ class DefaultExtension extends MProvider {
   }
 
   async getPageList(url) {
-    const res = await new Client().get(url);
-    const doc = new Document(res.body);
-    const urls = [];
-    const imageElement = doc.selectFirst("div#_imageList");
-    const img_urls = imageElement.select("img");
-    for (let i = 0; i < img_urls.length; i++) {
-      urls.push(img_urls[i].attr("data-url"));
-    }
-    return urls;
+    const response = await new Client().get(url, this.headers);
+    if (response.statusCode !== 200) throw new Error("Webtoons returned HTTP " + response.statusCode);
+    const doc = new Document(response.body);
+    return doc.select("div#_imageList img").map(img => img.attr("data-url"))
+      .filter(Boolean).map(url => ({url, headers: this.getHeaders()}));
   }
 
   getFilterList() {
