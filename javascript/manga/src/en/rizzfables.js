@@ -7,7 +7,7 @@ const mangayomiSources = [{
   "iconUrl": "https://rizzfables.com/favicon.ico",
   "typeSource": "single",
   "itemType": 0,
-  "version": "0.1.4",
+  "version": "0.1.5",
   "pkgPath": "manga/src/en/rizzfables.js"
 }];
 
@@ -48,10 +48,40 @@ class DefaultExtension extends MProvider {
     if (sort === 'title') list.sort((a, b) => a.name.localeCompare(b.name));
     return { list, hasNextPage: false };
   }
+  async filtered(query, page, filters) {
+    if (Number(page) > 1) return {list:[], hasNextPage:false};
+    const get = type => (filters || []).find(f => f.type === type);
+    const selected = type => { const f = get(type); return f && f.values && f.values[f.state] ? f.values[f.state].value : 'all'; };
+    const group = get('genre'), genres = group && Array.isArray(group.state) ? group.state.filter(g=>g.state).map(g=>g.value) : [];
+    const parts = genres.map(g=>'genres_checked%5B%5D='+encodeURIComponent(g));
+    parts.push('StatusValue='+encodeURIComponent(selected('status')), 'TypeValue='+encodeURIComponent(selected('type')), 'OrderValue='+encodeURIComponent(selected('order')));
+    const headers = {...this.getHeaders(), 'Content-Type':'application/x-www-form-urlencoded', 'X-Requested-With':'XMLHttpRequest'};
+    const response = await this.client.post('https://rizzfables.com/Index/filter_series', headers, parts.join('&'));
+    if (response.statusCode !== 200) throw new Error('Rizz Fables filter returned HTTP '+response.statusCode);
+    let items; try { items = JSON.parse(response.body); } catch(e) { throw new Error('Rizz Fables filter returned an unexpected response'); }
+    if (!Array.isArray(items)) throw new Error('Rizz Fables filter returned an unexpected list');
+    const term = String(query || '').trim().toLowerCase();
+    const list = items.filter(x=>x && x.title && (!term || x.title.toLowerCase().includes(term))).map(x=>{
+      let slug=x.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/-s-/,'s-').replace(/-ll-/,'ll-');
+      const image=String(x.image_url || '');
+      return {name:x.title, link:this.absolute('/series/r2311170-'+slug), imageUrl:image ? this.absolute(/^https?:\/\//i.test(image) || image.startsWith('/') ? image : '/assets/images/'+image) : ''};
+    });
+    return {list,hasNextPage:false};
+  }
   async getPopular(page) { return this.catalog('', page); }
-  async getLatestUpdates(page) { return this.catalog('', page); }
-  async search(query, page, filters) { const f=(filters||[]).find(x=>x.type==='sort'); const sort=f&&f.values&&f.values[f.state]?f.values[f.state].value:''; return this.catalog(query, page, sort); }
-  getFilterList() { return [{type:'sort', type_name:'SelectFilter', name:'Sort', state:0, values:[{type_name:'SelectOption',name:'Site order / relevance',value:''},{type_name:'SelectOption',name:'A–Z',value:'title'}]}]; }
+  async getLatestUpdates(page) { return this.filtered('', page, [{type:'order',state:1,values:[{value:'all'},{value:'update'}]}]); }
+  async search(query, page, filters) { return this.filtered(query, page, filters); }
+  getFilterList() {
+    const option=(name,value)=>({type_name:'SelectOption',name,value});
+    const select=(type,name,values)=>({type,type_name:'SelectFilter',name,state:0,values:values.map(x=>option(x[0],x[1]))});
+    const genres=[["Abilities","2"],["Action","3"],["Adaptation","4"],["Adventure","5"],["Another Chance","6"],["Apocalypse","7"],["Based On A Novel","8"],["Cheat","9"],["Comedy","10"],["Conspiracy","11"],["Cultivation","12"],["Demon","13"],["Demon King","14"],["Dragon","15"],["Drama","16"],["Drop","17"],["Dungeon","18"],["Dungeons","19"],["Fantasy","20"],["Game","21"],["Genius","22"],["Ghosts","23"],["Harem","24"],["Hero","25"],["Hidden Identity","26"],["HighFantasy","27"],["Historical","28"],["Horror","29"],["Isekai","30"],["Kingdom Building","31"],["Korean","32"],["Magic","33"],["Manhwa","34"],["Martial Arts","35"],["Mature","36"],["Mecha","37"],["Medical","38"],["Military","39"],["Misunderstanding","40"],["MMORPG","41"],["Monster","42"],["Murim","43"],["Mystery","44"],["Necromancer","45"],["Noble","46"],["Overpowered","47"],["Parody","48"],["Pets","49"],["Psycho","50"],["Psychological","51"],["Rebirth","52"],["Reincarnation","53"],["Returner","54"],["Revenge","55"],["Romance","56"],["School Life","57"],["Sci-fi","58"],["Seinen","59"],["Shota","60"],["Shounen","61"],["Slice of Life","62"],["Spirits","63"],["Strategy","64"],["Supernatural","65"],["Survival","66"],["System","67"],["Time Control","68"],["Tower","69"],["Tragedy","70"],["Video Game","71"],["Virtual Reality","72"],["War","73"],["Weak To Strong","74"],["Webtoon","75"],["Wuxia","76"],["Xianxia","77"],["Zombies","78"],["Thriller","79"],["Bullying","81"]];
+    return [
+      {type:'genre',type_name:'GroupFilter',name:'Genres',state:genres.map(x=>({type:'genre_item',type_name:'CheckBox',name:x[0],value:x[1],state:false}))},
+      select('status','Status',[['All','all'],['Ongoing','ongoing'],['Completed','completed'],['Hiatus','hiatus'],['Season End','season']]),
+      select('type','Type',[['All','all'],['Manga','manga'],['Manhwa','manhwa'],['Manhua','manhua'],['Comic','comic'],['Novel','novel']]),
+      select('order','Order by',[['Default','all'],['A–Z','title'],['Z–A','titlereverse'],['Latest update','update'],['Recently added','latest'],['Popular','popular']])
+    ];
+  }
   async getDetail(url) {
     const doc = await this.document(url);
     const first = selector => doc.selectFirst(selector);
@@ -80,3 +110,4 @@ class DefaultExtension extends MProvider {
     return pages;
   }
 }
+
