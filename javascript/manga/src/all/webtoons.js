@@ -9,7 +9,7 @@ const mangayomiSources = [{
     "typeSource": "single",
     "isManga": true,
     "isNsfw": false,
-    "version": "0.0.48",
+    "version": "0.0.49",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "manga/src/all/webtoons.js"
@@ -44,7 +44,10 @@ class DefaultExtension extends MProvider {
     for (const el of doc.select(
       `div.webtoon_list_wrap li a, ul.webtoon_list li a`,
     )) {
-      const imageUrl = el.selectFirst("img").getSrc;
+      const img = el.selectFirst("img");
+      let imageUrl = img.attr("data-src") || img.attr("data-url") || img.attr("src") || "";
+      if (imageUrl.startsWith("//")) imageUrl = "https:" + imageUrl;
+      else if (imageUrl.startsWith("/")) imageUrl = "https://www.webtoons.com" + imageUrl;
       const name = el.selectFirst("strong.title").text;
       const link = el.getHref;
       list.push({ name, imageUrl, link });
@@ -117,7 +120,7 @@ class DefaultExtension extends MProvider {
     };
   }
 
-  getHeaders() { return { Referer: "https://www.webtoons.com/" }; }
+  getHeaders() { return { Referer: "https://www.webtoons.com/", "User-Agent": this.headers["User-Agent"] }; }
   async getDetail(url) {
     const chapters = [], seen = {};
     const firstPage = url.replace(/([?&])page=\d+(&|$)/, "$1").replace(/[?&]$/, "");
