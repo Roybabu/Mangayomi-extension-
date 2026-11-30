@@ -1,8 +1,8 @@
 // MangaDass selectors and URL patterns adapted from Keiyoushi's YiiMadara source.
-const mangayomiSources = [{id:817629309,name:'MangaDass (Roybabu)',lang:'en',baseUrl:'https://mangadass.com',typeSource:'single',itemType:0,isNsfw:true,version:'0.1.0',pkgPath:'manga/src/en/mangadass.js'}];
+const mangayomiSources = [{id:817629309,name:'MangaDass (Roybabu)',lang:'en',baseUrl:'https://mangadass.com',typeSource:'single',itemType:0,isNsfw:true,version:'0.1.2',pkgPath:'manga/src/en/mangadass.js'}];
 class DefaultExtension extends MProvider {
   constructor(){ super(); this.client=new Client(); }
-  getHeaders(){ return {Referer:'https://mangadass.com/'}; }
+  getHeaders(){ return {Referer:'https://mangadass.com/', 'User-Agent':'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'}; }
   absolute(value){ const url=String(value||'').trim(); if(!url)return ''; if(url.startsWith('//'))return 'https:'+url; if(/^https?:\/\//i.test(url))return url; return 'https://mangadass.com'+(url.startsWith('/')?'':'/')+url; }
   async document(url){ const target=this.absolute(url); if(!target)throw new Error('MangaDass: missing URL'); const r=await this.client.get(target,this.getHeaders()); if(r.statusCode!==200)throw new Error('MangaDass returned HTTP '+r.statusCode); return new Document(r.body); }
   async catalog(url){ const doc=await this.document(url), list=[], seen={}; for(const e of doc.select('div.page-item, div.page-item-detail, div.home-item, div.manga-item')){ const a=e.selectFirst('h3 a'), link=this.absolute(a.attr('href')), name=(a.text||'').trim(), img=e.selectFirst('img'); if(!link||!name||seen[link])continue; seen[link]=true; list.push({name,link,imageUrl:this.absolute(img.attr('data-src')||img.attr('src'))}); } return {list,hasNextPage:!!doc.selectFirst('#blog-pager li.next a').attr('href')}; }
