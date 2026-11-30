@@ -7,7 +7,7 @@ const mangayomiSources = [{
   iconUrl: 'https://readcomicsonline.ru/favicon.ico',
   typeSource: 'single',
   itemType: 0,
-  version: '0.1.0',
+  version: '0.1.2',
   pkgPath: 'manga/src/en/readcomicsonline.js'
 }];
 
@@ -18,10 +18,12 @@ class DefaultExtension extends MProvider {
     if (!url) return '';
     if (url.startsWith('//')) return 'https:' + url;
     if (/^https?:\/\//i.test(url)) return url;
-    return this.source.baseUrl + (url.startsWith('/') ? '' : '/') + url;
+    return 'https://readcomicsonline.ru' + (url.startsWith('/') ? '' : '/') + url;
   }
   async document(url) {
     const res = await this.client.get(this.absolute(url), this.getHeaders());
+    if (res.statusCode === 403) throw new Error('Read Comics Online denied access. Open it in WebView and complete any verification.');
+    if (res.statusCode !== 200) throw new Error('Read Comics Online returned HTTP ' + res.statusCode);
     const body = res.body || '';
     if (/performing security verification|just a moment\.\.\.|cf-challenge/i.test(body)) {
       throw new Error('Website security verification required. Open the source in WebView and try again.');
