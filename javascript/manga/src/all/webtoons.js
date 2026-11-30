@@ -9,7 +9,7 @@ const mangayomiSources = [{
     "typeSource": "single",
     "isManga": true,
     "isNsfw": false,
-    "version": "0.0.50",
+    "version": "0.0.51",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "manga/src/all/webtoons.js"
@@ -150,9 +150,9 @@ class DefaultExtension extends MProvider {
       }
       if (!added || !doc.selectFirst('a[href*="page=' + (page + 1) + '"]').attr("href")) break;
     }
-    const getText = selector => (firstDoc.selectFirst(selector).text || "").replace(/\\s+/g, " ").trim();
+    const getText = selector => (firstDoc.selectFirst(selector).text || "").replace(/\s+/g, " ").trim();
     return {name: getText("h1.subj, h3.subj, h1"), link: url,
-      description: getText("p.summary"), author: getText("div.author_area"),
+      description: getText("p.summary"), author: getText("div.author_area").replace(/\s*(?:\.{3}|…)?\s*author info\s*$/i, "").replace(/\s+,/g, ",").trim(),
       genre: firstDoc.select("p.genre").map(el => el.text.trim()), status: 5, chapters};
   }
 
